@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>OTT Stream</title>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+<style>
+body{margin:0;font-family:system-ui;background:#0e0e12;color:white;}
+.home{padding:20px;max-width:900px;margin:auto;}
+input{width:100%;padding:12px;border-radius:10px;border:none;background:#111;color:white;}
+button{margin-top:10px;padding:10px 15px;border:none;border-radius:10px;background:#6c5ce7;color:white;}
+
+.thumb{
+  margin-top:15px;
+  width:100%;
+  max-height:220px;
+  object-fit:cover;
+  border-radius:12px;
+  display:none;
+}
+
+.history{margin-top:25px;}
+.item{background:#1a1a22;padding:10px;border-radius:10px;margin-bottom:10px;cursor:pointer;}
+
+.player{position:fixed;inset:0;background:black;display:none;}
+video{width:100%;height:100%;background:black;}
+
+.top{position:absolute;top:10px;left:10px;z-index:10;display:flex;gap:5px;}
+.range{position:absolute;bottom:10px;left:10px;right:10px;display:flex;gap:10px;}
+</style>
+</head>
+
+<body>
+
+<div class="home">
+  <h2>🎬 Premium Stream</h2>
+
+  <input id="url" placeholder="Paste MP4 or M3U8 link">
+  <button onclick="preview()">Preview</button>
+  <button onclick="start()">▶ Play</button>
+
+  <img id="thumb" class="thumb">
+
+  <div class="history">
+    <h3>Continue Watching</h3>
+    <div id="list"></div>
+  </div>
+</div>
+
+<div class="player" id="player">
+  <div class="top">
+    <button onclick="exit()">✕</button>
+    <button onclick="share()">📤</button>
+    <button onclick="download()">⬇</button>
+  </div>
+
+  <video id="v" controls></video>
+
+  <div class="range">
+    🔆 <input type="range" id="bright" min="0.5" max="2" step="0.1" value="1">
+    ⚡
+    <select id="speed">
+      <option value="0.5">0.5x</option>
+      <option value="1" selected>1x</option>
+      <option value="1.5">1.5x</option>
+      <option value="2">2x</option>
+    </select>
+  </div>
+</div>
+
+<script>
+const v = document.getElementById("v");
+const player = document.getElementById("player");
+const list = document.getElementById("list");
+const thumb = document.getElementById("thumb");
+
+let current="";
+
+// thumbnail preview
+function preview(){
+  const link=document.getElementById("url").value.trim();
+  if(!link) return;
+  thumb.style.display="block";
+  thumb.src="https://dummyimage.com/800x400/000/fff&text=Video+Preview";
+}
+
+// history
+function loadHistory(){
+  list.innerHTML="";
+  const h = JSON.parse(localStorage.getItem("hist")||"[]");
+  h.slice().reverse().forEach(link=>{
+    const d=document.createElement("div");
+    d.className="item";
+    d.innerText=link;
+    d.onclick=()=>playVideo(link);
+    list.appendChild(d);
+  });
+}
+loadHistory();
+
+function start(){
+  const link=document.getElementById("url").value.trim();
+  if(!link) return alert("Enter link");
+  playVideo(link);
+}
+
+function playVideo(link){
+  current=link;
+  player.style.display="block";
+
+  if(link.includes(".m3u8") && window.Hls){
+    if(Hls.isSupported()){
+      const hls=new Hls();
+      hls.loadSource(link);
+      hls.attachMedia(v);
+    }else{
+      v.src=link;
+    }
+  } else {
+    v.src=link;
+  }
+
+  // history save
+  let h = JSON.parse(localStorage.getItem("hist")||"[]");
+  if(!h.includes(link)) h.push(link);
+  localStorage.setItem("hist",JSON.stringify(h));
+  loadHistory();
+
+  // resume
+  const t = localStorage.getItem("time_"+link);
+  if(t) v.currentTime=t;
+
+  // subtitle placeholder
+  v.innerHTML = '<track src="" kind="subtitles" srclang="en" label="English">';
+}
+
+function exit(){
+  v.pause();
+  player.style.display="none";
+}
+
+function share(){
+  navigator.clipboard.writeText(current);
+  alert("Link copied");
+}
+
+function download(){
+  window.open(current);
+}
+
+// resume save
+setInterval(()=>{
+  if(current) localStorage.setItem("time_"+current,v.currentTime);
+},2000);
+
+// brightness
+document.getElementById("bright").oninput=e=>{
+  v.style.filter="brightness("+e.target.value+")";
+};
+
+// speed
+document.getElementById("speed").onchange=e=>{
+  v.playbackRate=e.target.value;
+};
+</script>
+
+</body>
+</html>
