@@ -1,113 +1,147 @@
 <!DOCTYPE html>
 <html>
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>OTT Stream</title>
-
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<title>MX Web Player</title>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 
 <style>
-body{margin:0;font-family:system-ui;background:#0e0e12;color:white;}
-.home{padding:20px;max-width:900px;margin:auto;}
-input{width:100%;padding:12px;border-radius:10px;border:none;background:#111;color:white;}
-button{margin-top:10px;padding:10px 15px;border:none;border-radius:10px;background:#6c5ce7;color:white;}
+body{
+  margin:0;
+  background:black;
+  font-family:system-ui;
+  overflow:hidden;
+}
 
-.thumb{
-  margin-top:15px;
+.home{
+  padding:20px;
+  color:white;
+}
+
+input{
   width:100%;
-  max-height:220px;
-  object-fit:cover;
-  border-radius:12px;
+  padding:12px;
+  border-radius:10px;
+  border:none;
+  background:#111;
+  color:white;
+}
+
+button{
+  margin-top:10px;
+  padding:10px;
+  width:100%;
+  border:none;
+  border-radius:10px;
+  background:#6c5ce7;
+  color:white;
+}
+
+.player{
+  position:fixed;
+  inset:0;
+  display:none;
+  background:black;
+}
+
+video{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  transition:filter .2s;
+}
+
+/* overlay text */
+.overlay{
+  position:absolute;
+  top:20px;
+  left:50%;
+  transform:translateX(-50%);
+  color:white;
+  background:rgba(0,0,0,.5);
+  padding:6px 12px;
+  border-radius:10px;
   display:none;
 }
 
-.history{margin-top:25px;}
-.item{background:#1a1a22;padding:10px;border-radius:10px;margin-bottom:10px;cursor:pointer;}
+.controls{
+  position:absolute;
+  bottom:10px;
+  left:10px;
+  right:10px;
+  display:flex;
+  gap:5px;
+}
 
-.player{position:fixed;inset:0;background:black;display:none;}
-video{width:100%;height:100%;background:black;}
+.controls button, select{
+  flex:1;
+  background:rgba(255,255,255,.15);
+  color:white;
+  border:none;
+  padding:8px;
+  border-radius:8px;
+}
 
-.top{position:absolute;top:10px;left:10px;z-index:10;display:flex;gap:5px;}
-.range{position:absolute;bottom:10px;left:10px;right:10px;display:flex;gap:10px;}
+.lock{
+  position:absolute;
+  right:10px;
+  top:50%;
+  transform:translateY(-50%);
+}
 </style>
 </head>
 
 <body>
 
 <div class="home">
-  <h2>🎬 Premium Stream</h2>
-
-  <input id="url" placeholder="Paste MP4 or M3U8 link">
-  <button onclick="preview()">Preview</button>
+  <h2>🎬 MX Style Stream</h2>
+  <input id="url" placeholder="Paste mp4 or m3u8">
   <button onclick="start()">▶ Play</button>
-
-  <img id="thumb" class="thumb">
-
-  <div class="history">
-    <h3>Continue Watching</h3>
-    <div id="list"></div>
-  </div>
 </div>
 
 <div class="player" id="player">
-  <div class="top">
+  <video id="v"></video>
+
+  <div class="overlay" id="overlay"></div>
+
+  <div class="controls" id="controls">
+    <button onclick="toggle()">⏯</button>
+    <button onclick="back()">⏪</button>
+    <button onclick="next()">⏩</button>
     <button onclick="exit()">✕</button>
-    <button onclick="share()">📤</button>
-    <button onclick="download()">⬇</button>
-  </div>
 
-  <video id="v" controls></video>
-
-  <div class="range">
-    🔆 <input type="range" id="bright" min="0.5" max="2" step="0.1" value="1">
-    ⚡
-    <select id="speed">
+    <select onchange="speed(this.value)">
       <option value="0.5">0.5x</option>
       <option value="1" selected>1x</option>
       <option value="1.5">1.5x</option>
       <option value="2">2x</option>
     </select>
   </div>
+
+  <button class="lock" onclick="lock()">🔒</button>
 </div>
 
 <script>
 const v = document.getElementById("v");
 const player = document.getElementById("player");
-const list = document.getElementById("list");
-const thumb = document.getElementById("thumb");
+const overlay = document.getElementById("overlay");
+const controls = document.getElementById("controls");
 
+let brightness = 1;
+let locked = false;
 let current="";
 
-// thumbnail preview
-function preview(){
-  const link=document.getElementById("url").value.trim();
-  if(!link) return;
-  thumb.style.display="block";
-  thumb.src="https://dummyimage.com/800x400/000/fff&text=Video+Preview";
+function show(msg){
+  overlay.innerText=msg;
+  overlay.style.display="block";
+  setTimeout(()=>overlay.style.display="none",800);
 }
-
-// history
-function loadHistory(){
-  list.innerHTML="";
-  const h = JSON.parse(localStorage.getItem("hist")||"[]");
-  h.slice().reverse().forEach(link=>{
-    const d=document.createElement("div");
-    d.className="item";
-    d.innerText=link;
-    d.onclick=()=>playVideo(link);
-    list.appendChild(d);
-  });
-}
-loadHistory();
 
 function start(){
   const link=document.getElementById("url").value.trim();
   if(!link) return alert("Enter link");
-  playVideo(link);
-}
 
-function playVideo(link){
-  current=link;
+  current = link;
   player.style.display="block";
 
   if(link.includes(".m3u8") && window.Hls){
@@ -115,55 +149,77 @@ function playVideo(link){
       const hls=new Hls();
       hls.loadSource(link);
       hls.attachMedia(v);
-    }else{
-      v.src=link;
-    }
-  } else {
-    v.src=link;
-  }
+    } else v.src=link;
+  } else v.src=link;
 
-  // history save
-  let h = JSON.parse(localStorage.getItem("hist")||"[]");
-  if(!h.includes(link)) h.push(link);
-  localStorage.setItem("hist",JSON.stringify(h));
-  loadHistory();
-
-  // resume
   const t = localStorage.getItem("time_"+link);
   if(t) v.currentTime=t;
 
-  // subtitle placeholder
-  v.innerHTML = '<track src="" kind="subtitles" srclang="en" label="English">';
+  v.play();
 }
+
+function toggle(){ if(v.paused) v.play(); else v.pause(); }
+function back(){ v.currentTime -= 10; show("⏪ 10s"); }
+function next(){ v.currentTime += 10; show("⏩ 10s"); }
+function speed(s){ v.playbackRate=s; show(s+"x"); }
 
 function exit(){
   v.pause();
   player.style.display="none";
 }
 
-function share(){
-  navigator.clipboard.writeText(current);
-  alert("Link copied");
+function lock(){
+  locked=!locked;
+  controls.style.display = locked ? "none":"flex";
+  show(locked?"Locked":"Unlocked");
 }
 
-function download(){
-  window.open(current);
-}
-
-// resume save
+// resume
 setInterval(()=>{
   if(current) localStorage.setItem("time_"+current,v.currentTime);
 },2000);
 
-// brightness
-document.getElementById("bright").oninput=e=>{
-  v.style.filter="brightness("+e.target.value+")";
-};
+/* gestures */
+let startX=0,startY=0;
 
-// speed
-document.getElementById("speed").onchange=e=>{
-  v.playbackRate=e.target.value;
-};
+player.addEventListener("touchstart",e=>{
+  startX=e.touches[0].clientX;
+  startY=e.touches[0].clientY;
+});
+
+player.addEventListener("touchmove",e=>{
+  if(locked) return;
+
+  let dx=e.touches[0].clientX-startX;
+  let dy=e.touches[0].clientY-startY;
+
+  // left side brightness
+  if(startX < window.innerWidth/2){
+    brightness -= dy*0.005;
+    brightness=Math.min(2,Math.max(.3,brightness));
+    v.style.filter="brightness("+brightness+")";
+    show("🔆 "+Math.round(brightness*100)+"%");
+  }
+  // right side volume
+  else{
+    v.volume -= dy*0.005;
+    v.volume=Math.min(1,Math.max(0,v.volume));
+    show("🔊 "+Math.round(v.volume*100)+"%");
+  }
+
+  startY=e.touches[0].clientY;
+});
+
+/* double tap seek */
+let lastTap=0;
+player.addEventListener("touchend",e=>{
+  const now=Date.now();
+  if(now-lastTap<300){
+    if(startX<window.innerWidth/2) back();
+    else next();
+  }
+  lastTap=now;
+});
 </script>
 
 </body>
